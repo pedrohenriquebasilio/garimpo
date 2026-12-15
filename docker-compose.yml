@@ -1,16 +1,34 @@
-# docker compose up -d  → sistema em http://localhost:3000
-# Antes: rode `npm run setup` uma vez (gera o .env com os tokens) ou copie .env.example para .env.
+# Coolify: importe como aplicação Docker Compose. As variáveis vêm das envs do Coolify (o .env é opcional).
+# Nenhum serviço publica porta no host: o Coolify roteia o domínio para `sistema:3000` pela rede interna.
 services:
   sistema:
     build: .
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: ${DATABASE_URL:-file:./dados/garimpo.db}
+      APP_SECRET: ${APP_SECRET}
+      APP_URL: ${APP_URL}
+      RASTRO_TOKEN: ${RASTRO_TOKEN}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN}
+      VOZ_TOKEN: ${VOZ_TOKEN}
       RASTRO_URL: http://rastro:4310
       WHATSAPP_URL: http://whatsapp:4320
       VOZ_URL: http://voz:4330
-    ports: ["3000:3000"]
+    expose: ["3000"]
     volumes: ["dados:/app/dados"]
+    healthcheck:
+      # Liveness: só confere se o Next responde em HTTP (qualquer status). Não depende de rastro/whatsapp/voz.
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3000/', r => { r.resume(); process.exit(0) }).on('error', () => process.exit(1)).setTimeout(4000, () => process.exit(1))"
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
   rastro:
     build: ./servicos/rastro
